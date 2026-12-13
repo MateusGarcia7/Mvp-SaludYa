@@ -61,8 +61,7 @@ describe("Crear agenda y selección de fechas", () => {
     document.getElementById("horaInicio").value = "08:00";
     document.getElementById("horaFin").value = "09:00";
 
-    const fechaSeleccionada = document.querySelector("#calendarDates button.selected").textContent;
-    const formattedDate = `2026-05-${String(fechaSeleccionada).padStart(2, "0")}`;
+    const formattedDate = require("../js/crearAgenda.js").getFechaSeleccionada();
 
     localStorage.setItem(
       "agendas",

@@ -1,5 +1,9 @@
+const {RepositorioLocal, Agenda, ServicioAgendas, ServicioUsuarios, Usuario} = typeof module !== "undefined" && module.exports ? require("./modelos.js") : SaludYa;
+const repo = new RepositorioLocal();
+const servicio = new ServicioAgendas(repo);
+const auth = new ServicioUsuarios(repo);
 
-const usuario = JSON.parse(localStorage.getItem("usuarioLogueado"));
+const usuario = repo.leer("usuarioLogueado", null);
 
 const monthYear = document.getElementById("monthYear");
 const calendarDates = document.getElementById("calendarDates");
@@ -20,110 +24,12 @@ document.getElementById("doctorNombre").value = usuario?.nombre || "";
 
 let fechaSeleccionada = null;
 
-// FORMATEAR FECHAS
-function formatDate(year, month, day) {
-    return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-}
-
-// CONVERTIR HORAS A MINUTOS
-function convertirHoraAMinutos(hora) {
-    const [tiempo, periodo] = hora.trim().split(/\s+/);
-
-    const [horas, minutos] = tiempo.split(":").map(Number);
-
-    let horas24 = horas;
-
-    if (periodo) {
-        horas24 = (horas % 12) + (periodo.toLowerCase() === "pm" ? 12 : 0);
-    }
-
-    return horas24 * 60 + minutos;
-}
-
-// DETECTAR HORARIOS SUPERPUESTOS
-function haySolapamiento(agendas, doctorId, fecha, horaInicio, horaFin) {
-    const inicioNuevo = convertirHoraAMinutos(horaInicio);
-    const finNuevo = convertirHoraAMinutos(horaFin);
-
-    return agendas.some(agenda => {
-        if (agenda.doctorId !== doctorId || agenda.fecha !== fecha) {
-            return false;
-        }
-
-        const inicioExistente = convertirHoraAMinutos(agenda.horaInicio);
-        const finExistente = convertirHoraAMinutos(agenda.horaFin);
-
-        return inicioNuevo < finExistente && finNuevo > inicioExistente;
-    });
-}
-
-// DETECTAR AGENDAS DUPLICADAS
-function isAgendaDuplicate(agendas, doctorId, fecha, horaInicio, horaFin) {
-    return agendas.some(
-        (agenda) =>
-            agenda.doctorId === doctorId &&
-            agenda.fecha === fecha &&
-            agenda.horaInicio === horaInicio &&
-            agenda.horaFin === horaFin
-    );
-}
-
-// VALIDAR DATOS DE LA AGENDA
+// Adaptadores conservados para las pruebas existentes.
+function formatDate(year, month, day) { return Agenda.fechaISO(year, month, day); }
 function validateAgendaData(fecha, agendas, doctorId, horaInicio, horaFin) {
-
-    if (!fecha) {
-        return {
-            valid: false,
-            message: "Seleccione una fecha"
-        };
-    }
-
-    const hoy = new Date();
-
-    const fechaActual = formatDate(
-        hoy.getFullYear(),
-        hoy.getMonth(),
-        hoy.getDate()
-    );
-
-    if (fecha < fechaActual) {
-        return {
-            valid: false,
-            message: "No puedes crear agendas en fechas anteriores"
-        };
-    }
-
-    if (isAgendaDuplicate(agendas, doctorId, fecha, horaInicio, horaFin)) {
-        return {
-            valid: false,
-            message: "Ya existe una agenda con esa fecha y horario"
-        };
-    }
-
-    if (haySolapamiento(agendas, doctorId, fecha, horaInicio, horaFin)) {
-        return {
-            valid: false,
-            message: "Ya tienes una agenda registrada que se superpone con este horario"
-        };
-    }
-
-    return {
-        valid: true,
-        message: ""
-    };
+    return Agenda.validar(fecha, agendas, doctorId, horaInicio, horaFin);
 }
-
-// CREAR OBJETO DE AGENDA
-function createAgendaObject(usuario, fecha, horaInicio, horaFin) {
-    return {
-        id: Date.now(),
-        doctorId: usuario.id,
-        doctorNombre: usuario.nombre,
-        fecha,
-        horaInicio,
-        horaFin
-    };
-}
+function createAgendaObject(usuario, fecha, horaInicio, horaFin) { return new Agenda(usuario, fecha, horaInicio, horaFin); }
 
 // OBTENER FECHA SELECCIONADA
 function getFechaSeleccionada() {
@@ -205,12 +111,14 @@ function renderCalendar() {
 
 // MES ANTERIOR
 prevMonth?.addEventListener("click", () => {
+    currentDate.setDate(1);
     currentDate.setMonth(currentDate.getMonth() - 1);
     renderCalendar();
 });
 
 // MES SIGUIENTE
 nextMonth?.addEventListener("click", () => {
+    currentDate.setDate(1);
     currentDate.setMonth(currentDate.getMonth() + 1);
     renderCalendar();
 });
@@ -233,31 +141,8 @@ btnGuardarAgenda.addEventListener("click", () => {
     const horaInicio = document.getElementById("horaInicio").value;
     const horaFin = document.getElementById("horaFin").value;
 
-    const validation = validateAgendaData(
-        fechaSeleccionada,
-        JSON.parse(localStorage.getItem("agendas")) || [],
-        usuario.id,
-        horaInicio,
-        horaFin
-    );
-
-    if (!validation.valid) {
-        alert(validation.message);
-        return;
-    }
-
-    let agendas = JSON.parse(localStorage.getItem("agendas")) || [];
-
-    const nuevaAgenda = createAgendaObject(
-        usuario,
-        fechaSeleccionada,
-        horaInicio,
-        horaFin
-    );
-
-    agendas.push(nuevaAgenda);
-
-    localStorage.setItem("agendas", JSON.stringify(agendas));
+    const validation = servicio.guardar(usuario, fechaSeleccionada, horaInicio, horaFin);
+    if (!validation.valid) { alert(validation.message); return; }
 
     alert("Agenda creada correctamente");
 
@@ -278,7 +163,7 @@ function cargarAgendas() {
 
     if (!contenedor) return;
 
-    let agendas = JSON.parse(localStorage.getItem("agendas")) || [];
+    let agendas = servicio.listar();
 
     const agendasDoctor = agendas.filter(
         (agenda) => agenda.doctorId === usuario.id
@@ -327,11 +212,7 @@ function eliminarAgenda(id) {
 
     if (!confirmar) return;
 
-    let agendas = JSON.parse(localStorage.getItem("agendas")) || [];
-
-    agendas = agendas.filter((agenda) => agenda.id !== id);
-
-    localStorage.setItem("agendas", JSON.stringify(agendas));
+    servicio.eliminar(id);
 
     cargarAgendas();
 }
@@ -345,7 +226,7 @@ if (btnLogout) {
 
         e.preventDefault();
 
-        localStorage.removeItem("usuarioLogueado");
+        auth.cerrarSesion();
 
         window.location.href = "../index.html";
     });

@@ -4,7 +4,8 @@
   "private": true,
   "type": "commonjs",
   "scripts": {
-    "test": "jest"
+    "test": "jest",
+    "test:modelos": "node --test tests/modelos.node.cjs"
   },
   "devDependencies": {
     "jest": "^29.7.0",

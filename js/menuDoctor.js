@@ -1,23 +1,16 @@
-const usuario = JSON.parse(localStorage.getItem("usuarioLogueado"));
+const {RepositorioLocal, ServicioUsuarios, ServicioCitas, Usuario} = SaludYa;
+const repo = new RepositorioLocal();
+const auth = new ServicioUsuarios(repo);
+const servicio = new ServicioCitas(repo);
+const usuario = repo.leer("usuarioLogueado", null);
 
-if (!usuario) {
+if (!Usuario.desdeSesion(usuario)?.puedeCrearAgenda()) {
   window.location.href = "../index.html";
-}
-
-if (usuario.role !== "doctor" && usuario.role !== "admin") {
-  window.location.href = "../index.html";
-}
-
+} else {
 document.getElementById("nombreDoctor").textContent =
   `Hola Dr. ${usuario.nombre}`;
 
-const todasLasCitas = JSON.parse(localStorage.getItem("citas")) || [];
-
-const citas = usuario.role === "admin"
-    ? todasLasCitas
-    : todasLasCitas.filter(
-        cita => Number(cita.doctorId) === Number(usuario.id)
-    );
+const citas = servicio.paraUsuario(Usuario.desdeSesion(usuario));
 
 const hoy = new Date().toISOString().split("T")[0];
 
@@ -74,7 +67,8 @@ document.getElementById("citasAtendidasBar").style.height =
 logoutBtn.addEventListener("click", (e) => {
     e.preventDefault();
 
-    localStorage.removeItem("usuarioLogueado");
+    auth.cerrarSesion();
 
     window.location.href = "../index.html";
 });
+}
